@@ -16,6 +16,8 @@
 | `output/comparison.html` | مصفوفة مقارنة مستقلة لكل دور |
 | `output/alternatives.html` | ترشيحات الأدوار البديلة وأسئلتها |
 | `output/skills_gaps.html` | المهارات المشتركة والفجوات |
+| `output/LifeMakers_Season_2026_2027_XLSForm.xlsx` | استمارة التقديم (XLSForm) كما وُجدت في مساحة العمل |
+| `output/Validation_Report.md` | تقرير التحقق من الاستمارة كما وُجد في مساحة العمل |
 | `builder/` | قاعدة التحليل المنظمة (`data1.py`…`data6.py`) والمولّد `build.py` |
 | `output/README.md` | دليل اللجنة بالعربية |
 
