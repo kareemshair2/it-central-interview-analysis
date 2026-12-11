@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """مولّد نظام تحليل المتقدمين — صناع الحياة / فريق IT المركزي.
-يقرأ الدفاتر data1..data6 وينتج ملفات HTML منظمة في output/.
+يقرأ الدفاتر data1..data7 وينتج ملفات HTML منظمة في output/.
 لا يعدّل ملف البيانات الأصلي.
 """
 import html
 import json
 import pathlib
+import re
 import sys
 from collections import Counter, defaultdict
 
@@ -21,10 +22,123 @@ from data3 import APPLICANTS as d3
 from data4 import APPLICANTS as d4
 from data5 import APPLICANTS as d5
 from data6 import APPLICANTS as d6
+from data7 import APPLICANTS as d7
 
-PEOPLE = d1 + d2 + d3 + d4 + d5 + d6
+PEOPLE = d1 + d2 + d3 + d4 + d5 + d6 + d7
 for i, p in enumerate(PEOPLE, 1):
     p["id"] = i
+
+N_RECORDS = len(PEOPLE)
+N_NAMES = len({p["n"] for p in PEOPLE})
+
+# ---------------------------------------------------------------------------
+# توحيد تقييم من قدّم أكثر من طلب
+# ---------------------------------------------------------------------------
+def _norm_name(n):
+    for a, b in (("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ة", "ه"), ("ى", "ي")):
+        n = n.replace(a, b)
+    return " ".join(n.split()).lower()
+
+
+MERGE_LABELS = [
+    ("عمر محمد ديهوم شاكر",),
+    ("محمد مجدي سالم محمد",),
+    ("احمد طارق شعبان محمود",),
+    ("محمد محمود عبد الكريم احمد",),
+    ("Adham Mohamed Kishawi", "أدهم محمد إبراهيم قيشاوي"),
+]
+NAME_GROUP = {}
+for _gi, _names in enumerate(MERGE_LABELS):
+    for _nm in _names:
+        NAME_GROUP[_norm_name(_nm)] = _gi
+
+
+def group_of(p):
+    return NAME_GROUP.get(_norm_name(p["n"]))
+
+
+RATING_RANK = {
+    "مناسب بقوة": 4, "مناسب مبدئياً": 3, "يحتاج إلى تطوير": 2, "يحتاج إلى أساس": 2,
+    "غير واضح – يحتاج للسؤال": 1, "غير مناسب حالياً": 0,
+}
+CONF_RANK = {"عالية": 4, "متوسطة": 3, "غير واضحة": 2, "منخفضة": 2, "غائبة": 0}
+
+
+def merge_group(members):
+    """يرجع تقييماً واحداً للاسم من أقوى أدلة كل طلباته."""
+    canon = max(members, key=lambda m: (len(m["ex"]), len(m["sk"]), -m["id"]))
+    ex, seen = [], set()
+    for m in sorted(members, key=lambda m: (-len(m["ex"]), m["id"])):
+        for row in m["ex"]:
+            if row[0] not in seen and len(ex) < 6:
+                seen.add(row[0])
+                ex.append(row)
+    sk, sby = [], {}
+    for m in sorted(members, key=lambda m: (-len(m["sk"]), m["id"])):
+        for row in m["sk"]:
+            key = row[0].strip().lower()
+            if key not in sby:
+                sby[key] = len(sk)
+                sk.append(row)
+            elif CONF_RANK.get(row[3], 0) > CONF_RANK.get(sk[sby[key]][3], 0):
+                sk[sby[key]] = row
+    fm = {}
+    for k in canon["fm"]:
+        best = None
+        for m in members:
+            row = m["fm"][k]
+            if best is None or RATING_RANK.get(row[0], -1) > RATING_RANK.get(best[0], -1):
+                best = row
+        fm[k] = best
+    cq, qseen = [], set()
+    for m in sorted(members, key=lambda m: (-len(m["cq"]), m["id"])):
+        for row in m["cq"]:
+            if row[0] not in qseen and len(cq) < 8:
+                qseen.add(row[0])
+                cq.append(row)
+    al, aseen = [], set()
+    for m in sorted(members, key=lambda m: (-len(m.get("al", [])), m["id"])):
+        for row in m.get("al", []):
+            if row[0] not in aseen and len(al) < 3:
+                aseen.add(row[0])
+                al.append(row)
+    vf, vseen = [], set()
+    for m in members:
+        for x in m["vf"]:
+            if x not in vseen:
+                vseen.add(x)
+                vf.append(x)
+    sm = re.sub(r"^الطلب (الثاني|الثالث|الرابع) لنفس المتقدم[^.]+\.[ ]*", "", canon["sm"])
+    return {"ex": ex, "sk": sk, "fm": fm, "cq": cq, "al": al, "vf": vf, "sm": sm}
+
+
+GROUPS = defaultdict(list)
+for _p in PEOPLE:
+    _g = group_of(_p)
+    if _g is not None:
+        GROUPS[_g].append(_p)
+for _g, _members in GROUPS.items():
+    if len(_members) < 2:
+        continue
+    _merged = merge_group(_members)
+    for _m in _members:
+        _others = "، ".join("ملف %02d (%s)" % (o["id"], o["r"]) for o in _members if o is not _m)
+        _m.update(_merged)
+        _m["dup"] = "تقييم موحّد لكل طلبات هذا الاسم: %s — هذا الملف طلب %s." % (_others, _m["r"])
+        _m["group_ids"] = [o["id"] for o in _members]
+
+
+def unique_people():
+    """شخص واحد لكل اسم مكرر، مع تجميع طلباته."""
+    seen, out = set(), []
+    for p in PEOPLE:
+        g = group_of(p)
+        key = ("g", g) if g is not None and len(GROUPS[g]) > 1 else ("id", p["id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(p)
+    return out
 
 # ---------------------------------------------------------------------------
 # الأدوار ومسؤولياتها
@@ -407,6 +521,9 @@ def build_applicant(p):
     parts = []
     parts.append(masthead("ملف مقابلة فردي", p["n"], "تحليل الأدلة الفعلية من استمارة التسجيل + أسئلة مخصصة تكشف عمق الفهم والتنفيذ",
                           [p["r"], role_name, "ملف رقم %02d" % rid]))
+    if p.get("group_ids"):
+        _links = "، ".join('<a href="%02d.html">ملف %02d</a>' % (o, o) for o in p["group_ids"] if o != rid)
+        parts.append('<div class="warn"><b>طلبات متعددة لنفس الاسم:</b> هذا المتقدم قدّم أكثر من مرة. التقييم والملخص والأسئلة في هذا الملف موحّدة مع ملفاته الأخرى: %s. راجع الطلبات معاً قبل القرار.</div>' % _links)
     parts.append('<div class="card tight"><div class="toc">' +
                  "".join('<a href="#s%d">%d. %s</a>' % (i, i, t) for i, t in enumerate(
                      ["البيانات الأساسية", "الملخص التنفيذي", "تحليل الخبرات", "تحليل المهارات", "مصفوفة ملاءمة الأدوار",
@@ -500,9 +617,8 @@ def build_bank():
 def top_for_role(k):
     seen = set()
     out = []
-    for p in PEOPLE:
-        if p["fm"][k][0] == "مناسب بقوة" and p["n"] not in seen:
-            seen.add(p["n"])
+    for p in unique_people():
+        if p["fm"][k][0] == "مناسب بقوة":
             out.append(p)
     return out
 
@@ -510,13 +626,14 @@ def top_for_role(k):
 def build_index():
     strong_counts = {k: len(top_for_role(k)) for k in ROLE_ORDER}
     body = [masthead("لوحة اللجنة", "نظام تحليل المتقدمين — فريق الـ IT المركزي",
-                     "54 تسجيلة تمثل 49 اسماً (هناك طلبات مكررة لنفس المتقدم بأدوار مختلفة). تحليل فردي لكل تسجيلة، ومصفوفة مطابقة مع كل الأدوار، وأسئلة مبنية على إجابات فعلية لا على انطباع عام.",
-                     ["54 تسجيلة / 49 اسماً", "8 أدوار", "تحليل + أسئلة مخصصة"])]
+                     "%d تسجيلة تمثل %d اسماً (هناك طلبات مكررة لنفس المتقدم بأدوار مختلفة). تحليل فردي لكل تسجيلة، ومصفوفة مطابقة مع كل الأدوار، وأسئلة مبنية على إجابات فعلية لا على انطباع عام." % (N_RECORDS, N_NAMES),
+                     ["%d تسجيلة / %d اسماً" % (N_RECORDS, N_NAMES), "8 أدوار", "تحليل + أسئلة مخصصة"])]
     stats = '<div class="grid g4">' + "".join(
         '<div class="stat"><div class="v">%d</div><div class="l">%s</div></div>' % (strong_counts[k], e(ROLES[k]["name"]))
         for k in ROLE_ORDER) + "</div>"
-    dupnames = {n for n, c in Counter(p["n"] for p in PEOPLE).items() if c > 1}
-    dupnote = "<div class='warn'>تكرار أسماء بطلبات مختلفة: %s. وحّد التقييم النهائي لهؤلاء قبل المقابلة ولا تحتسب التكرارات كمتقدمين إضافيين.</div>" % e("، ".join(sorted(dupnames)))
+    dupgroups = [g for g, ms in GROUPS.items() if len(ms) > 1]
+    dupnote = ("<div class='warn'>تكرار أسماء بطلبات مختلفة: %s. التقييم موحّد تلقائياً في ملفاتهم، ويعرضهم جدول المقارنة مرة واحدة لكل اسم." %
+               e("، ".join("%s (ملفات %s)" % (ms[0]["n"], "، ".join("%02d" % m["id"] for m in ms)) for ms in (GROUPS[g] for g in dupgroups))))
     body.append(sec("A", "أقوى المتقدمين لكل دور (حسب الأدلة)", dupnote + stats))
     rows = []
     for p in PEOPLE:
@@ -527,16 +644,16 @@ def build_index():
     body.append(sec("B", "دليل المتقدمين", '<p class="muted">استخدم مربع البحث أعلى الصفحة لتصفية المتقدمين بالاسم أو الدور أو أي كلمة في لمحته.</p>' +
                    table(["#", "الاسم (ملف المقابلة)", "الدور المختار", "أقوى أدوار أخرى", "تقييم الدور المختار", "لمحة"], rows)))
     cats = {
-      "خبرة تقنية قوية": [p for p in PEOPLE if p["id"] in [3, 10, 13, 16, 21, 31, 36, 38, 51, 54]],
-      "خبرة إدارية وقيادية": [p for p in PEOPLE if p["id"] in [3, 8, 10, 25, 38, 40, 50, 54]],
-      "يجمع بين التقنية والإدارة": [p for p in PEOPLE if p["id"] in [3, 10, 13, 25, 38, 50, 54]],
-      "قواعد بيانات وأتمتة": [p for p in PEOPLE if p["id"] in [3, 10, 13, 16, 21, 29, 36, 46]],
+      "خبرة تقنية قوية": [p for p in PEOPLE if p["id"] in [3, 10, 13, 16, 21, 31, 36, 38, 51, 54, 55, 58, 59, 61, 62, 63, 65]],
+      "خبرة إدارية وقيادية": [p for p in PEOPLE if p["id"] in [3, 8, 10, 25, 38, 40, 50, 54, 58, 59, 61, 63, 65]],
+      "يجمع بين التقنية والإدارة": [p for p in PEOPLE if p["id"] in [3, 10, 13, 25, 38, 50, 54, 58, 59, 63, 65]],
+      "قواعد بيانات وأتمتة": [p for p in PEOPLE if p["id"] in [3, 10, 13, 16, 21, 29, 36, 46, 55, 56, 58, 59, 63]],
       "تطوير الأنظمة": [],
     }
     cats.pop("تطوير الأنظمة")
-    cats["تطوير الأنظمة"] = [p for p in PEOPLE if p["id"] in [2, 5, 22, 31, 37, 38, 45, 51]]
-    cats["عمل مع المحافظات والنوادٍ"] = [p for p in PEOPLE if p["id"] in [3, 5, 7, 9, 10, 11, 13, 29, 30, 39, 46, 52]]
-    cats["قابلية للتطوير والتعلم"] = [p for p in PEOPLE if p["id"] in [1, 8, 12, 20, 24, 27, 33, 44]]
+    cats["تطوير الأنظمة"] = [p for p in PEOPLE if p["id"] in [2, 5, 22, 31, 37, 38, 45, 51, 57, 59, 63, 65]]
+    cats["عمل مع المحافظات والنوادٍ"] = [p for p in PEOPLE if p["id"] in [3, 5, 7, 9, 10, 11, 13, 29, 30, 39, 46, 52, 55, 58, 59, 61, 65]]
+    cats["قابلية للتطوير والتعلم"] = [p for p in PEOPLE if p["id"] in [1, 8, 12, 20, 24, 27, 33, 44, 56, 57, 60, 62, 64]]
     cat_html = ""
     for name, ps in cats.items():
         links = "، ".join('<a href="applicants/%02d.html">%s</a>' % (p["id"], e(p["n"])) for p in ps)
@@ -548,26 +665,29 @@ def build_index():
 
 def build_comparison():
     body = [masthead("مقارنة", "مصفوفة مقارنة المتقدمين", "كل متقدم مقابل الأدوار الثمانية بناءً على أدلة الاستمارة فقط. الترتيب داخل كل دور مبني على التصنيف ثم على عدد الأدلة لا على طول الإجابة.",
-                     ["8 مصفوفات", "54 متقدماً", "أدلة مرتبطة بالدور"])]
+                     ["8 مصفوفات", "%d ملفاً / %d شخصاً" % (N_RECORDS, len(unique_people())), "أدلة مرتبطة بالدور"])]
     for k in ROLE_ORDER:
         r = ROLES[k]
-        ranked = sorted(PEOPLE, key=lambda p: (0 if p["fm"][k][0] == "مناسب بقوة" else 1 if p["fm"][k][0] == "مناسب مبدئياً" else 2 if p["fm"][k][0].startswith("يحتاج") else 3 if p["fm"][k][0].startswith("غير مناسب") else 4, p["id"]))
+        ranked = sorted(unique_people(), key=lambda p: (0 if p["fm"][k][0] == "مناسب بقوة" else 1 if p["fm"][k][0] == "مناسب مبدئياً" else 2 if p["fm"][k][0].startswith("يحتاج") else 3 if p["fm"][k][0].startswith("غير مناسب") else 4, p["id"]))
         rows = []
         for p in ranked:
-            dupmark = " <span class='badge unknown'>تكرار</span>" if p["n"] in {n for n, c in Counter(x["n"] for x in PEOPLE).items() if c > 1} else ""
+            g = group_of(p)
+            gids = [o["id"] for o in GROUPS[g]] if g is not None and len(GROUPS[g]) > 1 else []
+            dupmark = (" <span class='badge unknown'>%d طلبات</span>" % len(gids)) if gids else ""
+            roles = e("، ".join(dict.fromkeys(o["r"] for o in GROUPS[g]))) if gids else e(p["r"])
             rows.append([e("%02d" % p["id"]), '<a href="applicants/%02d.html">%s</a>%s' % (p["id"], e(p["n"]), dupmark),
-                         badge(p["fm"][k][0]), e(p["fm"][k][1]), e(" / ".join(x[0] for x in p["ex"][:1]))])
+                         roles, badge(p["fm"][k][0]), e(p["fm"][k][1]), e(" / ".join(x[0] for x in p["ex"][:1]))])
         body.append('<section class="card"><div class="sec-head"><span class="sec-num">%s</span><h2>%s</h2></div>'
-                    '<p class="muted">%s</p>%s</section>' % (e(r["code"]), e(r["name"]), "؛ ".join(e(x) for x in r["resp"]), table(["#", "المتقدم", "التصنيف", "السبب", "دليل مختصر"], rows)))
+                    '<p class="muted">%s</p>%s</section>' % (e(r["code"]), e(r["name"]), "؛ ".join(e(x) for x in r["resp"]), table(["#", "المتقدم", "الدور/الأدوار المطلوبة", "التصنيف", "السبب", "دليل مختصر"], rows)))
     return page("مصفوفة المقارنة", "".join(body))
 
 
 def build_alternatives():
     body = [masthead("فرص إضافية", "قائمة المتقدمين القابلين للترشيح لأدوار أخرى", "هؤلاء يستحقون التقييم في دور مختلف عن الذي اختاروه. لا نقل تلقائي؛ الأسئلة أدناه تساعد اللجنة على القرار.",
-                     ["%d متقدماً" % len([p for p in PEOPLE if p.get("al")])])]
+                     ["%d متقدماً" % len([p for p in unique_people() if p.get("al")])])]
     rows = []
     parts = []
-    for p in PEOPLE:
+    for p in unique_people():
         if not p.get("al"):
             continue
         rows.append([e("%02d" % p["id"]), '<a href="applicants/%02d.html">%s</a>' % (p["id"], e(p["n"])),
@@ -605,7 +725,7 @@ def build_skills():
 <li>ندرة أدلة على إدارة الشكاوى وتذاكر الدعم رغم كثرة من اختاروا الدعم الفني.</li>
 <li>غياب نماذج Power BI/DAX واضحة مقابل وفرة شيتات Google Sheets.</li>
 <li>ضعف في إدارة قنوات المركزي/اللامركزي مقابل وفرة الحديث عن 'التعاون' بشكل عام.</li>
-<li>حالات الاستمارة الفارغة أو المكررة تحتاج إعادة تعبئة قبل المقابلة: علي صبحي، عبدالله ياسر، محمد سيد جمعة، Bassem، الشيماء أبو الخير.</li>
+<li>حالات الاستمارة الفارغة أو المكررة تحتاج إعادة تعبئة قبل المقابلة: علي صبحي، عبدالله ياسر، محمد سيد جمعة، Bassem، الشيماء أبو الخير، بسمله أمير، عبدالرحمن قاعود، بلال أحمد (حقول رقمية تالفة).</li>
 </ul>"""
     body.append(sec(3, "ملاحظاتعامة للجنة", notes))
     return page("المهارات والفجوات", "".join(body))
@@ -629,7 +749,7 @@ def build_search():
     ui = """<header class="masthead"><div class="shell"><div class="brand"><span class="dot"></span> صُنّاع الحياة / IT المركزي</div>
 <div class="kicker">أداة اللجنة</div><h1>بحث عام في ملفات المتقدمين</h1>
 <p class="lede">ابحث بالاسم أو الدور أو مهارة أو موقف أو نص سؤال. النتائج ترجع إلى ملف المقابلة الكامل.</p>
-<div class="hero-meta"><span class="chip hot"> searching 54 تسجيلة</span><span class="chip">اسم + دور + أدلة + أسئلة</span></div></div></header>
+<div class="hero-meta"><span class="chip hot"> searching __N__ تسجيلة</span><span class="chip">اسم + دور + أدلة + أسئلة</span></div></div></header>
 <div class="card">
 <div class="grid g2">
 <div><label>كلمة البحث</label><input class="srch" id="q" style="width:100%" placeholder="مثال: Power BI، كوبو، 800 متطوع، قيادة فريق..." oninput="go()"></div>
@@ -654,7 +774,7 @@ function go(){
  document.getElementById('res').innerHTML=out.slice(0,40).join('');
 }
 go();
-</script>""".replace(" searching 54", "بحث في 54").replace("40.result", "40 نتيجة")
+</script>""".replace(" searching __N__", "بحث في %d" % N_RECORDS).replace("40.result", "40 نتيجة")
     roles = "".join('<option value="%s">%s</option>' % (e(k), e(k)) for k in
                     ["مسؤول النوادي", "مسؤول المحافظات", "متابع قطاع بالمحافظات", "Data Team",
                      "Operation Manager", "Software", "AI", "الدعم الفني", "Code Makers Program Leader"])
