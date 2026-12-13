@@ -436,7 +436,7 @@ def page(title, body, nav=True, searchbox=True):
         navhtml = """<div class="nav"><div class="shell">
 <a href="index.html">الرئيسية</a><a href="search.html">بحث عام</a><a href="question_bank.html">بنك الأسئلة</a>
 <a href="comparison.html">المقارنة</a><a href="alternatives.html">الترشيحات البديلة</a>
-<a href="skills_gaps.html">المهارات والفجوات</a>
+<a href="sector_applicants.html">متابعو القطاعات</a><a href="skills_gaps.html">المهارات والفجوات</a>
 __SEARCH__
 </div></div>
 <script>function psearch(){var q=document.getElementById('pgsearch').value.trim().toLowerCase();
@@ -663,7 +663,7 @@ def build_index():
         links = "، ".join('<a href="applicants/%02d.html">%s</a>' % (p["id"], e(p["n"])) for p in ps)
         cat_html += "<h3>%s</h3><p>%s</p>" % (e(name), links)
     body.append(sec("C", "تصنيفات سريعة للجنة", cat_html))
-    body.append('<div class="card"><div class="toc"><a href="question_bank.html">بنك الأسئلة</a><a href="comparison.html">مصفوفة المقارنة</a><a href="alternatives.html">الترشيحات البديلة</a><a href="skills_gaps.html">المهارات والفجوات</a></div></div>')
+    body.append('<div class="card"><div class="toc"><a href="question_bank.html">بنك الأسئلة</a><a href="comparison.html">مصفوفة المقارنة</a><a href="alternatives.html">الترشيحات البديلة</a><a href="sector_applicants.html">متابعو القطاعات</a><a href="skills_gaps.html">المهارات والفجوات</a></div></div>')
     return page("الرئيسية — تحليل المتقدمين", "".join(body))
 
 
@@ -731,8 +731,44 @@ def build_skills():
 <li>ضعف في إدارة قنوات المركزي/اللامركزي مقابل وفرة الحديث عن 'التعاون' بشكل عام.</li>
 <li>حالات الاستمارة الفارغة أو المكررة تحتاج إعادة تعبئة قبل المقابلة: علي صبحي، عبدالله ياسر، محمد سيد جمعة، Bassem، الشيماء أبو الخير، بسمله أمير، عبدالرحمن قاعود، بلال أحمد (حقول رقمية تالفة).</li>
 </ul>"""
-    body.append(sec(3, "ملاحظاتعامة للجنة", notes))
+    body.append(sec(3, "ملاحظات عامة للجنة", notes))
     return page("المهارات والفجوات", "".join(body))
+
+
+# ---------------------------------------------------------------------------
+# صفحة متتابعي القطاعات
+# ---------------------------------------------------------------------------
+def build_sector_page():
+    """كل المتقدمين لدور متابع قطاع بالمحافظات، مع مرشحين إضافيين، كعناوين قابلة للضغط."""
+    direct = [p for p in PEOPLE if p["r"] == "متابع قطاع بالمحافظات"]
+    direct_ids = {p["id"] for p in direct}
+    uniq = unique_people()
+    strong = [p for p in uniq if p["fm"]["sector"][0] == "مناسب بقوة" and p["id"] not in direct_ids]
+    initial = [p for p in uniq if p["fm"]["sector"][0] == "مناسب مبدئياً" and p["id"] not in direct_ids]
+
+    def entry(p, note=""):
+        link = "applicants/%02d.html" % p["id"]
+        chip = badge(p["fm"]["sector"][0])
+        return """<div class="qbox" data-name="%s">
+<div class="qq"><a href="%s">%02d — %s</a> %s <span class="mini">· %s · %s</span></div>
+<div class="qmeta"><div><b>لمحة</b>%s</div><div><b> سبب الترشيح للدور</b>%s</div></div>%s
+</div>""" % (e(p["n"]), link, p["id"], e(p["n"]), chip, e(p.get("g") or "—"), e(p["r"]),
+             e(p["sm"][:190] + ("…" if len(p["sm"]) > 190 else "")), e(p["fm"]["sector"][1]),
+             ("<div class='note'>%s</div>" % e(note)) if note else "")
+
+    dsec = "".join(entry(p, "تقدّم مباشر للدور") for p in direct)
+    ssec = "".join(entry(p) for p in strong) or '<p class="muted">لا مرشحين إضافيين بقوة.</p>'
+    isec = "".join(entry(p) for p in initial) or '<p class="muted">لا مرشحين مبدئيين إضافيين.</p>'
+
+    body = [masthead("دليل الدور", "متابعو قطاع بالمحافظات — كل المتقدمين",
+                     "اضغط على أي اسم لفتح ملف المقابلة الكامل: الأدلة، مصفوفة الأدوار، الأسئلة الثابتة والمخصصة، وجدول التقييم.",
+                     ["%d تقدم مباشر" % len(direct), "%d مرشح قوي" % len(strong), "%d مرشح مبدئي" % len(initial)])]
+    body.append('<div class="card tight"><div class="toc"><a href="index.html">الرئيسية</a><a href="comparison.html">مصفوفة المقارنة</a><a href="search.html">بحث عام</a></div>'
+                '<p class="muted" style="margin-top:12px">استخدم مربع البحث أعلى الصفحة لتصفية الأسماء.</p></div>')
+    body.append(sec("A", "المتقدمون المباشرون للدور (%d)" % len(direct), dsec))
+    body.append(sec("B", "مرشحون إضافيون — مناسب بقوة (%d)" % len(strong), ssec))
+    body.append(sec("C", "مرشحون إضافيون — مناسب مبدئياً (%d)" % len(initial), isec))
+    return page("متابعو القطاعات", "".join(body))
 
 
 # ---------------------------------------------------------------------------
@@ -795,6 +831,7 @@ def main():
     (OUT / "index.html").write_text(build_index(), encoding="utf-8")
     (OUT / "search.html").write_text(build_search(), encoding="utf-8")
     (OUT / "question_bank.html").write_text(build_bank(), encoding="utf-8")
+    (OUT / "sector_applicants.html").write_text(build_sector_page(), encoding="utf-8")
     (OUT / "comparison.html").write_text(build_comparison(), encoding="utf-8")
     (OUT / "alternatives.html").write_text(build_alternatives(), encoding="utf-8")
     (OUT / "skills_gaps.html").write_text(build_skills(), encoding="utf-8")
