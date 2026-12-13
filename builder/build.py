@@ -23,10 +23,14 @@ from data4 import APPLICANTS as d4
 from data5 import APPLICANTS as d5
 from data6 import APPLICANTS as d6
 from data7 import APPLICANTS as d7
+from meta import META
 
 PEOPLE = d1 + d2 + d3 + d4 + d5 + d6 + d7
-for i, p in enumerate(PEOPLE, 1):
+assert len(PEOPLE) == len(META), (len(PEOPLE), len(META))
+for i, (p, (g, u)) in enumerate(zip(PEOPLE, META), 1):
     p["id"] = i
+    p["g"] = g
+    p["u"] = u
 
 N_RECORDS = len(PEOPLE)
 N_NAMES = len({p["n"] for p in PEOPLE})
