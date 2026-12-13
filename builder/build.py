@@ -757,10 +757,8 @@ def build_sector_page():
     body = [masthead("دليل الدور", "متابعو قطاع بالمحافظات — المتقدمون",
                      "المتقدمون الذين اختاروا هذا الدور فقط. اضغط على أي اسم لفتح ملف المقابلة الكامل: الأدلة، الأسئلة، وجدول التقييم.",
                      ["%d متقدمين مباشرين" % len(direct)])]
-    body.append('<div class="card tight"><div class="toc"><a href="index.html">الرئيسية</a><a href="comparison.html">مصفوفة المقارنة</a><a href="search.html">بحث عام</a></div>'
-                '<p class="muted" style="margin-top:12px">استخدم مربع البحث أعلى الصفحة لتصفية الأسماء.</p></div>')
     body.append(sec("A", "المتقدمون للدور (%d)" % len(direct), dsec))
-    return page("متابعو القطاعات", "".join(body))
+    return page("متابعو القطاعات", "".join(body), nav=False)
 
 
 # ---------------------------------------------------------------------------
