@@ -741,10 +741,6 @@ def build_skills():
 def build_sector_page():
     """كل المتقدمين لدور متابع قطاع بالمحافظات، مع مرشحين إضافيين، كعناوين قابلة للضغط."""
     direct = [p for p in PEOPLE if p["r"] == "متابع قطاع بالمحافظات"]
-    direct_ids = {p["id"] for p in direct}
-    uniq = unique_people()
-    strong = [p for p in uniq if p["fm"]["sector"][0] == "مناسب بقوة" and p["id"] not in direct_ids]
-    initial = [p for p in uniq if p["fm"]["sector"][0] == "مناسب مبدئياً" and p["id"] not in direct_ids]
 
     def entry(p, note=""):
         link = "applicants/%02d.html" % p["id"]
@@ -756,18 +752,14 @@ def build_sector_page():
              e(p["sm"][:190] + ("…" if len(p["sm"]) > 190 else "")), e(p["fm"]["sector"][1]),
              ("<div class='note'>%s</div>" % e(note)) if note else "")
 
-    dsec = "".join(entry(p, "تقدّم مباشر للدور") for p in direct)
-    ssec = "".join(entry(p) for p in strong) or '<p class="muted">لا مرشحين إضافيين بقوة.</p>'
-    isec = "".join(entry(p) for p in initial) or '<p class="muted">لا مرشحين مبدئيين إضافيين.</p>'
+    dsec = "".join(entry(p) for p in direct)
 
-    body = [masthead("دليل الدور", "متابعو قطاع بالمحافظات — كل المتقدمين",
-                     "اضغط على أي اسم لفتح ملف المقابلة الكامل: الأدلة، مصفوفة الأدوار، الأسئلة الثابتة والمخصصة، وجدول التقييم.",
-                     ["%d تقدم مباشر" % len(direct), "%d مرشح قوي" % len(strong), "%d مرشح مبدئي" % len(initial)])]
+    body = [masthead("دليل الدور", "متابعو قطاع بالمحافظات — المتقدمون",
+                     "المتقدمون الذين اختاروا هذا الدور فقط. اضغط على أي اسم لفتح ملف المقابلة الكامل: الأدلة، الأسئلة، وجدول التقييم.",
+                     ["%d متقدمين مباشرين" % len(direct)])]
     body.append('<div class="card tight"><div class="toc"><a href="index.html">الرئيسية</a><a href="comparison.html">مصفوفة المقارنة</a><a href="search.html">بحث عام</a></div>'
                 '<p class="muted" style="margin-top:12px">استخدم مربع البحث أعلى الصفحة لتصفية الأسماء.</p></div>')
-    body.append(sec("A", "المتقدمون المباشرون للدور (%d)" % len(direct), dsec))
-    body.append(sec("B", "مرشحون إضافيون — مناسب بقوة (%d)" % len(strong), ssec))
-    body.append(sec("C", "مرشحون إضافيون — مناسب مبدئياً (%d)" % len(initial), isec))
+    body.append(sec("A", "المتقدمون للدور (%d)" % len(direct), dsec))
     return page("متابعو القطاعات", "".join(body))
 
 
