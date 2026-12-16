@@ -736,29 +736,39 @@ def build_skills():
 
 
 # ---------------------------------------------------------------------------
-# صفحة متتابعي القطاعات
+# صفحات المتقدمين لكل دور — عناوين قابلة للضغط بدون أي تنقل بين الصفحات
 # ---------------------------------------------------------------------------
-def build_sector_page():
-    """كل المتقدمين لدور متابع قطاع بالمحافظات، مع مرشحين إضافيين، كعناوين قابلة للضغط."""
-    direct = [p for p in PEOPLE if p["r"] == "متابع قطاع بالمحافظات"]
+ROLE_PAGE_SPECS = [
+    ("متابع قطاع بالمحافظات", "sector", "sector_applicants.html", "دليل الدور", "متابعو قطاع بالمحافظات — المتقدمون", "متابعو القطاعات"),
+    ("Data Team", "data", "data_applicants.html", "دليل الدور", "فريق Data المركزي — المتقدمون", "متقدمو Data"),
+    ("Software", "software", "software_applicants.html", "دليل الدور", "Software & AI Development — المتقدمون", "متقدمو Software"),
+    ("الدعم الفني", "support", "support_applicants.html", "دليل الدور", "فريق الدعم الفني — المتقدمون", "متقدمو الدعم الفني"),
+    ("AI", "software", "ai_applicants.html", "دليل الدور", "AI — المتقدمون", "متقدمو AI"),
+]
 
-    def entry(p, note=""):
+
+def build_role_listing(label, role_key, filename, kicker, title, page_title):
+    direct = [p for p in PEOPLE if p["r"] == label]
+
+    def entry(p):
         link = "applicants/%02d.html" % p["id"]
-        chip = badge(p["fm"]["sector"][0])
+        chip = badge(p["fm"][role_key][0])
         return """<div class="qbox" data-name="%s">
 <div class="qq"><a href="%s">%02d — %s</a> %s <span class="mini">· %s · %s</span></div>
-<div class="qmeta"><div><b>لمحة</b>%s</div><div><b> سبب الترشيح للدور</b>%s</div></div>%s
+<div class="qmeta"><div><b>لمحة</b>%s</div><div><b> ملاحظة التقييم</b>%s</div></div>
 </div>""" % (e(p["n"]), link, p["id"], e(p["n"]), chip, e(p.get("g") or "—"), e(p["r"]),
-             e(p["sm"][:190] + ("…" if len(p["sm"]) > 190 else "")), e(p["fm"]["sector"][1]),
-             ("<div class='note'>%s</div>" % e(note)) if note else "")
+             e(p["sm"][:190] + ("…" if len(p["sm"]) > 190 else "")), e(p["fm"][role_key][1]))
 
     dsec = "".join(entry(p) for p in direct)
-
-    body = [masthead("دليل الدور", "متابعو قطاع بالمحافظات — المتقدمون",
+    body = [masthead(kicker, title,
                      "المتقدمون الذين اختاروا هذا الدور فقط. اضغط على أي اسم لفتح ملف المقابلة الكامل: الأدلة، الأسئلة، وجدول التقييم.",
                      ["%d متقدمين مباشرين" % len(direct)])]
     body.append(sec("A", "المتقدمون للدور (%d)" % len(direct), dsec))
-    return page("متابعو القطاعات", "".join(body), nav=False)
+    return page(page_title, "".join(body), nav=False)
+
+
+def build_sector_page():
+    return build_role_listing(*ROLE_PAGE_SPECS[0])
 
 
 # ---------------------------------------------------------------------------
@@ -821,11 +831,12 @@ def main():
     (OUT / "index.html").write_text(build_index(), encoding="utf-8")
     (OUT / "search.html").write_text(build_search(), encoding="utf-8")
     (OUT / "question_bank.html").write_text(build_bank(), encoding="utf-8")
-    (OUT / "sector_applicants.html").write_text(build_sector_page(), encoding="utf-8")
+    for _label, _key, _file, _kicker, _title, _ptitle in ROLE_PAGE_SPECS:
+        (OUT / _file).write_text(build_role_listing(_label, _key, _file, _kicker, _title, _ptitle), encoding="utf-8")
     (OUT / "comparison.html").write_text(build_comparison(), encoding="utf-8")
     (OUT / "alternatives.html").write_text(build_alternatives(), encoding="utf-8")
     (OUT / "skills_gaps.html").write_text(build_skills(), encoding="utf-8")
-    print("Generated:", len(PEOPLE), "applicant files + 6 system files")
+    print("Generated:", len(PEOPLE), "applicant files +", len(ROLE_PAGE_SPECS) + 6, "system files")
 
 
 if __name__ == "__main__":
