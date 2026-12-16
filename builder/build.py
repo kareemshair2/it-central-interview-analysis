@@ -592,7 +592,7 @@ def build_applicant(p):
 <div class="note">كل مساحات التقييم فارغة عمداً؛ لا يوجد حكم نهائي مبني على الاستمارة وحدها.</div>""" % "".join(
         '<option>%s</option>' % e(ROLES[k]["name"]) for k in ROLE_ORDER)
     parts.append(sec(10, "جدول المقابلة والتقييم", sheet + final))
-    return page("ملف المقابلة — " + p["n"], "".join(parts))
+    return page("ملف المقابلة — " + p["n"], "".join(parts), nav=False)
 
 
 # ---------------------------------------------------------------------------
