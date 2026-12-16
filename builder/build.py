@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """مولّد نظام تحليل المتقدمين — صناع الحياة / فريق IT المركزي.
-يقرأ الدفاتر data1..data7 وينتج ملفات HTML منظمة في output/.
+يقرأ الدفاتر data1..data8 وينتج ملفات HTML منظمة في output/.
 لا يعدّل ملف البيانات الأصلي.
 """
 import html
@@ -23,9 +23,10 @@ from data4 import APPLICANTS as d4
 from data5 import APPLICANTS as d5
 from data6 import APPLICANTS as d6
 from data7 import APPLICANTS as d7
+from data8 import APPLICANTS as d8
 from meta import META
 
-PEOPLE = d1 + d2 + d3 + d4 + d5 + d6 + d7
+PEOPLE = d1 + d2 + d3 + d4 + d5 + d6 + d7 + d8
 assert len(PEOPLE) == len(META), (len(PEOPLE), len(META))
 for i, (p, (g, u)) in enumerate(zip(PEOPLE, META), 1):
     p["id"] = i
